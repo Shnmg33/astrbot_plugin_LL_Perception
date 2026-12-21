@@ -3,14 +3,21 @@
     "description": "群聊读空气与主动判断模型（可选）",
     "type": "string",
     "_special": "select_provider",
-    "hint": "用于判断群聊要不要插话、群冷场主动发言是否合适；留空则跟随当前会话模型。与「互动中枢 → 设置」双向同步。",
+    "hint": "用于判断群聊要不要插话、群冷场主动发言是否合适；留空则跟随当前会话模型。与「感知中枢 → 设置」双向同步。",
     "default": ""
   },
   "image_to_text_provider_id": {
     "description": "群聊图片识别模型（可选）",
     "type": "string",
     "_special": "select_provider",
-    "hint": "用于识别群聊中的图片和引用图片内容；留空则不使用独立识图模型。与「互动中枢 → 设置」双向同步。",
+    "hint": "用于识别群聊中的图片和引用图片内容；留空则不使用独立识图模型。与「感知中枢 → 设置」双向同步。",
+    "default": ""
+  },
+  "emoji_like_judge_provider_id": {
+    "description": "群聊智能贴表情情感判断模型（可选）",
+    "type": "string",
+    "_special": "select_provider",
+    "hint": "用于群聊主动贴表情和 /贴表情 的情感分析；留空则跟随当前会话默认模型。与「感知中枢 → 设置」双向同步。",
     "default": ""
   }
 }

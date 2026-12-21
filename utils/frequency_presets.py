@@ -1,4 +1,4 @@
-"""互动中枢互动频度 4 档快捷预设（供 Web 设置页与 /互动 频度 指令共用）。"""
+"""感知中枢互动频度 4 档快捷预设（供 Web 设置页与 /感知 频度 指令共用）。"""
 from __future__ import annotations
 
 import math
@@ -67,7 +67,7 @@ FREQUENCY_PRESETS: tuple[dict[str, Any], ...] = (
         "label": "话痨热场",
         "short": "话痨",
         "aliases": ("话痨", "话痨热场", "热场", "高", "4", "lively"),
-        "summary": "群聊氛围组高频互动（仍受双机防接龙上限与发言管道分段护栏约束）。",
+        "summary": "群聊氛围组高频互动（仍受双机防接龙上限与表达中枢分段护栏约束）。",
         "stats": "插话 15% · 接话 80% · 主动 20%",
         "values": {
             "enable_proactive_chat": True,

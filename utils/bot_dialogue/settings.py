@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
-# 旧独立插件配置键 -> 互动中枢统一配置键
+# 旧独立插件配置键 -> 感知中枢统一配置键
 BOT_DIALOGUE_KEY_MAP: dict[str, str] = {
     "enabled": "bot_dialogue_enabled",
     "peer_bot_ids": "bot_dialogue_peer_bot_ids",

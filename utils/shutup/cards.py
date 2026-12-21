@@ -103,7 +103,7 @@ class Cards:
                     card=card,
                 )
         except Exception as exc:
-            logger.warning("[互动中枢:shutup] 群昵称更新失败：%s", type(exc).__name__)
+            logger.warning("[感知中枢:shutup] 群昵称更新失败：%s", type(exc).__name__)
         finally:
             ACK.reset(token)
 

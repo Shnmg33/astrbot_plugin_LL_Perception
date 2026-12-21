@@ -1,4 +1,4 @@
-"""原生会话闭嘴与休眠控制器（整合进互动中枢，修复 Life Mesh .runtime 软联动）。"""
+"""原生会话闭嘴与休眠控制器（整合进感知中枢，修复 Life Mesh .runtime 软联动）。"""
 from __future__ import annotations
 
 import asyncio
@@ -13,7 +13,7 @@ from .settings import ShutupSettings
 from .state import State, human, parse_duration, render
 from .tiers import canonical
 
-PLUGIN_NAME = "astrbot_plugin_LL_Interaction"
+PLUGIN_NAME = "astrbot_plugin_LL_Perception"
 ACTIONS = {
     "mute": ("mute", True),
     "unmute": ("mute", False),
@@ -225,7 +225,7 @@ class ShutupController:
                         initiator="user",
                     )
             except Exception as exc:
-                logger.warning("[互动中枢:shutup] 同步 life_guard 失败：%s", exc)
+                logger.warning("[感知中枢:shutup] 同步 life_guard 失败：%s", exc)
         if axis == "sleep" and event.is_private_chat():
             sched_plugin = self._find_star("astrbot_plugin_life_schedule")
             sched = getattr(sched_plugin, "engine", None) if sched_plugin else None
@@ -238,7 +238,7 @@ class ShutupController:
                         reason="私聊睡觉/醒醒指令",
                     )
                 except Exception as exc:
-                    logger.warning("[互动中枢:shutup] 同步 life_schedule 失败：%s", exc)
+                    logger.warning("[感知中枢:shutup] 同步 life_schedule 失败：%s", exc)
             world_plugin = self._find_star("astrbot_plugin_life_world")
             weng = getattr(world_plugin, "engine", None) if world_plugin else None
             if weng is not None and hasattr(weng, "_service") and hasattr(weng, "_find_actor_room"):
@@ -252,7 +252,7 @@ class ShutupController:
                             trace_kind="sleep_start" if enable else "sleep_wake",
                         )
                 except Exception as exc:
-                    logger.warning("[互动中枢:shutup] 同步 life_world 失败：%s", exc)
+                    logger.warning("[感知中枢:shutup] 同步 life_world 失败：%s", exc)
 
     async def ack(self, event, text: str) -> None:
         if not text.strip():

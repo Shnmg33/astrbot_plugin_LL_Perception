@@ -762,3 +762,76 @@ textarea.value.mono {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* LL 系列联动状态卡片 */
+.eco-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px 18px 16px;
+}
+
+.eco-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--surface-alt);
+}
+
+.eco-item.current {
+  border-color: var(--accent);
+  background: var(--soft);
+}
+
+.eco-item.missing {
+  opacity: 0.62;
+}
+
+.eco-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.86rem;
+}
+
+.eco-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--muted);
+}
+
+.eco-item.active .eco-dot {
+  background: #22c55e;
+}
+
+.eco-item.disabled .eco-dot {
+  background: #f59e0b;
+}
+
+.eco-role {
+  font-size: 0.74rem;
+  color: var(--sub);
+}
+
+.eco-state {
+  font-size: 0.73rem;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.eco-item.active .eco-state {
+  color: var(--ok-text);
+  font-weight: 600;
+}
+
+@media (max-width: 960px) {
+  .eco-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

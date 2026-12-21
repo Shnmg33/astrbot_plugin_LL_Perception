@@ -1,4 +1,4 @@
-"""原生多机器人对话协调辅助工具（零猴子补丁，直接操作宿主互动中枢实例）。"""
+"""原生多机器人对话协调辅助工具（零猴子补丁，直接操作宿主感知中枢实例）。"""
 
 from __future__ import annotations
 
@@ -71,7 +71,7 @@ async def notify_silent_stop(host: Any, event: Any) -> bool:
             event.set_extra(MARK_HISTORY_SAVED, True)
         return True
     except Exception as exc:
-        logger.warning("[互动中枢:bot-dialogue] 保存群聊静默消息失败: %s", exc)
+        logger.warning("[感知中枢:bot-dialogue] 保存群聊静默消息失败: %s", exc)
         return False
 
 
@@ -106,7 +106,7 @@ def record_group_message_cache(host: Any, event: Any, text: str) -> bool:
         event.set_extra(MARK_HISTORY_SAVED, True)
         return True
     except Exception as exc:
-        logger.warning("[互动中枢:bot-dialogue] 写入群缓存失败: %s", exc)
+        logger.warning("[感知中枢:bot-dialogue] 写入群缓存失败: %s", exc)
         return False
 
 
@@ -167,7 +167,7 @@ async def persist_private_user_message(context: Any, event: Any, merged_text: st
                 return await _write()
         return await _write()
     except Exception as exc:
-        logger.warning("[互动中枢:bot-dialogue] 写入私聊静默历史失败: %s", exc)
+        logger.warning("[感知中枢:bot-dialogue] 写入私聊静默历史失败: %s", exc)
         return False
 
 
@@ -180,3 +180,4 @@ def apply_luoxi_segment_compat(event: Any, *, disable_in_private_bot_chat: bool)
     if not event.get_extra(MARK_PEER_BOT, False):
         return
     event.set_extra("_luoxi_segment_wrapped", True)
+    event.set_extra("_ll_expr_no_segment", True)

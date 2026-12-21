@@ -1,4 +1,4 @@
-"""互动中枢 v1.1.0 双页（基础设置 / 高级设置）布局、白话文案、友好控件与关联校验规则。"""
+"""感知中枢 v1.0.0 双页（基础设置 / 高级设置）布局、白话文案、友好控件与关联校验规则。"""
 import re
 
 from .config_ui import is_removed_key
@@ -12,10 +12,11 @@ PAGES = (
     {"id": PAGE_ADVANCED, "label": "高级设置", "summary": "以下为进阶微调与详细文案参数，日常保持默认即可，需要精细调节时再展开。"},
 )
 
-# 第一页（基础设置）7 张场景化卡片
+# 第一页（基础设置）8 张场景化卡片
 BASIC_GROUP = "群聊读空气"
 BASIC_PROACTIVE = "群冷场主动找话题"
 BASIC_POKE = "戳一戳互动玩法"
+BASIC_EMOJI_LIKE = "智能贴表情"
 BASIC_BOT_DIALOGUE = "多机器人协同与私聊防抖"
 BASIC_SHUTUP = "会话闭嘴与休眠控制"
 BASIC_HABITS = "看图、解析与拟人习惯"
@@ -25,18 +26,19 @@ BASIC_SECTIONS = (
     BASIC_GROUP,
     BASIC_PROACTIVE,
     BASIC_POKE,
+    BASIC_EMOJI_LIKE,
     BASIC_BOT_DIALOGUE,
     BASIC_SHUTUP,
     BASIC_HABITS,
     BASIC_CALENDAR,
 )
 
-# 第二页（高级设置）9 个清晰折叠主题（已彻底移除「历史与环境兼容项」）
+# 第二页（高级设置）9 个清晰折叠主题
 ADV_TRIGGERS = "读空气触发与过滤"
 ADV_ATTENTION = "注意力、情绪与频率算法"
 ADV_WAIT = "群聊等待窗口与并发"
 ADV_PROACTIVE = "群主动消息进阶微调"
-ADV_POKE = "戳一戳细节参数"
+ADV_POKE = "戳一戳与贴表情进阶"
 ADV_BOT_DIALOGUE = "多机器人协调进阶参数"
 ADV_SHUTUP = "闭嘴与休眠文案及进阶"
 ADV_PROMPT = "提示词、上下文与内容过滤"
@@ -58,6 +60,7 @@ SECTION_HELP = {
     BASIC_GROUP: "决定机器人在群里平时什么时候插话、叫什么称呼/唤醒词会触发、群友连发时是否等待合并，以及参考多少条聊天记录。",
     BASIC_PROACTIVE: "当群里冷场一段时间后，让机器人主动找个合适的话题聊两句。",
     BASIC_POKE: "被群友或好友戳一戳时的互动玩法（反戳、发 QQ 表情、正常回话）与防刷屏冷却。",
+    BASIC_EMOJI_LIKE: "群聊中跟随 QQ 表情贴同款，或小概率根据情绪主动给群友消息贴表情，也支持 `/贴表情`。",
     BASIC_BOT_DIALOGUE: "协调多个机器人互聊（聚合分段、私聊免分段防雪崩、群内连聊、适时停话），也可顺带为普通好友私聊开启连发防抖合并。",
     BASIC_SHUTUP: "单会话独立控制「闭嘴 / 说话」（仅静默 AI，保留上下文与插件命令）与「睡觉 / 醒醒」（彻底静音并联动 Life Mesh 作息）。",
     BASIC_HABITS: "群聊识图、合并转发记录展开、防复读与更像真人的表达小习惯。",
@@ -66,7 +69,7 @@ SECTION_HELP = {
     ADV_ATTENTION: "增强注意力、对话疲劳、回复密度、分时段系数与表情包衰减参数。",
     ADV_WAIT: "短时间内等待同一人或多人补发消息再一起回复的窗口细节参数。",
     ADV_PROACTIVE: "冷场发言的活跃度门槛、失败退避、重试与分时段概率系数。",
-    ADV_POKE: "连戳上限、间隔、QQ 表情 ID 池、回复后戳延迟与戳过追踪参数。",
+    ADV_POKE: "连戳上限、QQ 表情 ID 池、戳过追踪，以及智能贴表情的情感映射表与排除群列表。",
     ADV_BOT_DIALOGUE: "分段聚合宽限与上限、群对话保持时间、人类插话策略、死循环熔断阈值与冷却时长。",
     ADV_SHUTUP: "四组状态切换的回复文案模板、QQ 群昵称倒计时模板、刷新间隔与底层守卫优先级。",
     ADV_PROMPT: "自定义判断/回复/主动提示词、消息时间戳格式与输出内容过滤规则。",
@@ -109,6 +112,13 @@ BASIC_LAYOUT = {
         "poke_user_cooldown",
         "poke_group_cooldown",
         "enable_poke_after_reply",
+    ),
+    BASIC_EMOJI_LIKE: (
+        "emoji_like_enabled",
+        "emoji_like_judge_provider_id",
+        "emoji_like_follow_prob",
+        "emoji_like_like_prob",
+        "emoji_like_interval",
     ),
     BASIC_BOT_DIALOGUE: (
         "bot_dialogue_enabled",
@@ -165,6 +175,8 @@ LINE_LIST_FIELDS = {
     "enabled_groups",
     "proactive_enabled_groups",
     "poke_enabled_groups",
+    "emoji_like_emotions_mapping_list",
+    "emoji_like_excluded_sessions",
     "bot_dialogue_peer_bot_ids",
     "bot_dialogue_session_whitelist",
     "shutup_mute_commands",
@@ -308,9 +320,9 @@ LABELS = {
     "enable_typo_generator": "偶尔打错字更像真人",
     "calendar_integration.respect_availability": "主动消息遵守作息与免打扰",
     "enable_debug_log": "输出详细调试日志",
-    "plugin_gcp_reset_here_allowed_user_ids": "「/互动 重置本群」额外授权 QQ",
-    "plugin_gcp_reset_allowed_user_ids": "「/互动 重置全部」额外授权 QQ",
-    "gcp_clear_image_cache_allowed_user_ids": "「/互动 清图缓存」额外授权 QQ",
+    "plugin_gcp_reset_here_allowed_user_ids": "「/感知 重置本群」额外授权 QQ",
+    "plugin_gcp_reset_allowed_user_ids": "「/感知 重置全部」额外授权 QQ",
+    "gcp_clear_image_cache_allowed_user_ids": "「/感知 清图缓存」额外授权 QQ",
 }
 
 NOTES = {
@@ -393,6 +405,14 @@ NOTES = {
     "plugin_gcp_reset_here_allowed_user_ids": "AstrBot 管理员默认有权限；留空表示仅管理员可用，填写 QQ 号（每行一个）可额外放行非管理员。",
     "plugin_gcp_reset_allowed_user_ids": "AstrBot 管理员默认有权限；留空表示仅管理员可用，填写 QQ 号（每行一个）可额外放行非管理员。",
     "gcp_clear_image_cache_allowed_user_ids": "AstrBot 管理员默认有权限；留空表示仅管理员可用，填写 QQ 号（每行一个）可额外放行非管理员。",
+    "emoji_like_enabled": "开启后在 QQ 群里支持跟随贴同款表情、按情绪自动贴表情以及 `/贴表情` 指令。",
+    "emoji_like_judge_provider_id": "建议使用轻量快速模型；留空则跟随当前会话默认模型（与插件配置弹窗双向同步）。",
+    "emoji_like_follow_prob": "群友消息带有 QQ 系统表情时顺手贴同款表情的概率（0～1）。",
+    "emoji_like_like_prob": "群聊普通消息触发轻量情感分析并贴表情的概率（0～1），建议保持低概率如 0.03。",
+    "emoji_like_interval": "一条消息连贴多个表情时每次调用的间隔秒数，防止 QQ 风控。",
+    "emoji_like_max_emoji_count": "单条消息最多连续贴几个表情（1～20）。",
+    "emoji_like_emotions_mapping_list": "每行格式：情感名：ID1 ID2 ID3（同时兼容中文冒号 `：` 与英文冒号 `:`）。",
+    "emoji_like_excluded_sessions": "每行填一个群 UMO；命中后不触发自动贴表情。",
 }
 
 DEPENDENCIES = {
@@ -441,6 +461,7 @@ DEPENDENCIES = {
 }
 
 PREFIX_SWITCHES = (
+    ("emoji_like_", "emoji_like_enabled"),
     ("bot_dialogue_", "bot_dialogue_enabled"),
     ("image_to_text_", "enable_image_processing"),
     ("proactive_ai_judge_", "enable_proactive_ai_judge"),
@@ -513,7 +534,7 @@ def locate(path: str):
         return PAGE_ADVANCED, ADV_SHUTUP
     if path.startswith("bot_dialogue_"):
         return PAGE_ADVANCED, ADV_BOT_DIALOGUE
-    if path.startswith("poke_") or path in ("enable_poke_after_reply", "enable_poke_trace_prompt"):
+    if path.startswith("poke_") or path.startswith("emoji_like_") or path in ("enable_poke_after_reply", "enable_poke_trace_prompt"):
         return PAGE_ADVANCED, ADV_POKE
     if "proactive" in path or path.startswith(("score_", "complaint_", "interaction_score_", "enable_complaint")):
         return PAGE_ADVANCED, ADV_PROACTIVE

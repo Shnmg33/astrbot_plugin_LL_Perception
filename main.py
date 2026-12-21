@@ -275,15 +275,15 @@ from .utils.image_description_cache import (
 )  # 🆕 v1.2.0: 图片描述缓存
 from .utils._session_guard import emit_plugin_metadata as _emit_fingerprint
 from .utils.content_filter import ContentFilterManager  # 🆕 v1.2.0: AI回复内容过滤器
-# [v0.4.0 互动中枢] 已彻底移除旧版 private_chat 预处理模块，原生整合唤醒词与多机器人对话协调
+# [v1.0.0 感知中枢] 原生整合唤醒词、戳一戳、智能贴表情、多机器人对话协调与会话闭嘴休眠控制
 
 
 @register(
-    "astrbot_plugin_LL_Interaction",
+    "astrbot_plugin_LL_Perception",
     "Shnmg33",
-    "互动中枢：群聊读空气、唤醒词、群冷场主动找话题、戳一戳互动、多机器人对话协调与会话闭嘴休眠控制",
-    "v1.1.2",
-    "https://github.com/Shnmg33/astrbot_plugin_LL_Interaction",
+    "感知中枢：群聊读空气、唤醒词、群冷场主动找话题、戳一戳与智能贴表情、多机器人对话协调与会话闭嘴休眠控制",
+    "v1.0.0",
+    "https://github.com/Shnmg33/astrbot_plugin_LL_Perception",
 )
 class ChatPlus(Star):
     """
@@ -853,7 +853,7 @@ class ChatPlus(Star):
             # 跳过本插件自己的 handler
             if (
                 handler.handler_module_path
-                and "astrbot_plugin_LL_Interaction" in handler.handler_module_path
+                and "astrbot_plugin_LL_Perception" in handler.handler_module_path
             ):
                 continue
             if (
@@ -2683,6 +2683,8 @@ class ChatPlus(Star):
         self.shutup_commands = self._shutup_controller.commands
         from .utils.poke_gameplay import GroupPokeTaskManager as _GroupPokeTaskManager
         self._poke_task_manager = _GroupPokeTaskManager(cooldown_seconds=60.0)
+        from .utils.emoji_like import EmojiLikeEngine as _EmojiLikeEngine
+        self._emoji_like_engine = _EmojiLikeEngine(self.context, config)
 
         # 🆕 最近发送的回复缓存（用于去重检查）
         # 格式: {chat_id: [{"content": "回复内容", "timestamp": 时间戳}]}
@@ -2909,7 +2911,7 @@ class ChatPlus(Star):
 
         # ========== 日志输出 ==========
         logger.info("=" * 50)
-        logger.info("互动中枢：读空气与多机器人协同引擎已加载")
+        logger.info("感知中枢：读空气、轻互动与多机器人协同引擎已加载")
         logger.info(
             f"🔘 群聊功能总开关: {'✓ 已启用' if self.enable_group_chat else '✗ 已禁用'}"
         )
@@ -4196,7 +4198,7 @@ class ChatPlus(Star):
         }
         return _jwt.encode(payload, jwt_secret, algorithm="HS256")
 
-    # [v1.1.0] 原 /gcp_reset、/gcp_reset_here、/gcp_clear_image_cache 已移除，收拢至 /互动 子命令（仅管理员/白名单，免重启生效）
+    # [v1.1.0] 原 /gcp_reset、/gcp_reset_here、/gcp_clear_image_cache 已移除，收拢至 /感知 子命令（仅管理员/白名单，免重启生效）
 
     async def _reset_session_data(self, event: AstrMessageEvent) -> None:
         """
@@ -14096,7 +14098,7 @@ class ChatPlus(Star):
         bd = getattr(self, "_bot_dialogue_settings", None)
         if bd is not None:
             logger.info(
-                "[互动中枢] v1.1.2 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
+                "[感知中枢] v1.0.0 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
                 bd.enabled,
                 len(bd.peer_bot_ids),
                 bd.enable_private,
@@ -14106,10 +14108,19 @@ class ChatPlus(Star):
             )
         if shutup_ctrl is not None:
             logger.info(
-                "[互动中枢] v1.1.2 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
+                "[感知中枢] v1.0.0 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
                 shutup_ctrl.settings.require_admin,
                 shutup_ctrl.settings.group_card_enabled,
                 shutup_ctrl.settings.priority,
+            )
+        el = getattr(self, "_emoji_like_engine", None)
+        if el is not None:
+            logger.info(
+                "[感知中枢] v1.0.0 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
+                el.settings.enabled,
+                el.settings.emoji_follow_prob,
+                el.settings.emoji_like_prob,
+                len(el.labels),
             )
 
     async def terminate(self):
@@ -14121,18 +14132,24 @@ class ChatPlus(Star):
                 poke_mgr.cancel_all()
             except Exception:
                 pass
+        el = getattr(self, "_emoji_like_engine", None)
+        if el is not None:
+            try:
+                await el.close()
+            except Exception as exc:
+                logger.warning("[感知中枢] 关闭智能贴表情引擎异常: %s", exc)
         shutup_ctrl = getattr(self, "_shutup_controller", None)
         if shutup_ctrl is not None:
             try:
                 await shutup_ctrl.close()
             except Exception as exc:
-                logger.warning("[互动中枢] 关闭会话闭嘴/休眠控制器异常: %s", exc)
+                logger.warning("[感知中枢] 关闭会话闭嘴/休眠控制器异常: %s", exc)
         coord = getattr(self, "_bot_dialogue_coordinator", None)
         if coord is not None:
             try:
                 await coord.close()
             except Exception as exc:
-                logger.warning("[互动中枢] 关闭多机器人协调器异常: %s", exc)
+                logger.warning("[感知中枢] 关闭多机器人协调器异常: %s", exc)
         await self._terminate_chat_engine()
 
     def _is_hub_op_allowed(self, event: AstrMessageEvent, extra_whitelist) -> bool:
@@ -14152,7 +14169,7 @@ class ChatPlus(Star):
         return mgr.cancel(group_id)
 
     async def _apply_frequency_preset_command(self, target_name: str) -> str:
-        """管理员通过 /互动 频度 <档位> 切换互动频度并免重启生效（带冲突校验与失败回滚）。"""
+        """管理员通过 /感知 频度 <档位> 切换互动频度并免重启生效（带冲突校验与失败回滚）。"""
         from .config_ui import get_path, set_path, sync_groups
         from .settings_layout import conflicts
         from .settings_page import NAME as HUB_PLUGIN_NAME, SAVE_LOCK, read_effective
@@ -14166,7 +14183,7 @@ class ChatPlus(Star):
         preset = find_frequency_preset(target_name)
         if preset is None:
             choices = "｜".join(f"{p['short']}({p['label']})" for p in FREQUENCY_PRESETS)
-            return f"【互动中枢】未识别的频度档位：{target_name}。\n可选档位：{choices}\n用法：/互动 频度 [潜水|安静|活跃|话痨]"
+            return f"【感知中枢】未识别的频度档位：{target_name}。\n可选档位：{choices}\n用法：/感知 频度 [潜水|安静|活跃|话痨]"
 
         async with SAVE_LOCK:
             plugin_cfg = getattr(self, "_plugin_config", None)
@@ -14175,7 +14192,7 @@ class ChatPlus(Star):
             old_label = old_matched["label"] if old_matched else "自定义"
 
             if preset["values"].get("enable_proactive_chat") and not current.get("enable_group_chat", True):
-                return "【互动中枢】当前已关闭「群聊读空气」，无法直接切至开启群冷场主动说话的档位；请先在设置页启用群聊读空气。"
+                return "【感知中枢】当前已关闭「群聊读空气」，无法直接切至开启群冷场主动说话的档位；请先在设置页启用群聊读空气。"
 
             candidate = copy.deepcopy(current)
             for path, val in preset["values"].items():
@@ -14185,14 +14202,14 @@ class ChatPlus(Star):
                 conflicts(lambda p: get_path(candidate, p), changed)
                 sync_groups(candidate)
             except (ValueError, TypeError) as exc:
-                return f"【互动中枢】切换频度失败：{exc}"
+                return f"【感知中枢】切换频度失败：{exc}"
 
             if candidate == current:
-                return f"【互动中枢】当前互动频度已是「{preset['label']}」，无需修改。\n{format_frequency_summary(current)}"
+                return f"【感知中枢】当前互动频度已是「{preset['label']}」，无需修改。\n{format_frequency_summary(current)}"
 
             manager = getattr(self.context, "_star_manager", None)
             if manager is None:
-                return "【互动中枢】AstrBot 插件管理器当前不可用，未能应用修改。"
+                return "【感知中枢】AstrBot 插件管理器当前不可用，未能应用修改。"
 
             try:
                 self.config.save_config(candidate)
@@ -14200,21 +14217,102 @@ class ChatPlus(Star):
                 if not ok:
                     raise RuntimeError("reload rejected")
             except Exception as exc:
-                logger.error("[互动中枢] 快捷切换频度重载失败：%s", type(exc).__name__)
+                logger.error("[感知中枢] 快捷切换频度重载失败：%s", type(exc).__name__)
                 try:
                     self.config.save_config(current)
                     await manager.reload(HUB_PLUGIN_NAME)
                 except Exception:
                     pass
-                return "【互动中枢】切换频度后重载失败，已自动恢复原配置，请检查后台日志。"
+                return "【感知中枢】切换频度后重载失败，已自动恢复原配置，请检查后台日志。"
 
             return (
-                f"【互动中枢】已切换互动频度：{old_label} → {preset['label']}（免重启已生效）\n"
+                f"【感知中枢】已切换互动频度：{old_label} → {preset['label']}（免重启已生效）\n"
                 f"{format_frequency_summary(candidate)}\n"
                 f"说明：{preset['summary']}"
             )
 
-    @filter.command('互动', alias={'互动中枢'})
+    @filter.event_message_type(filter.EventMessageType.GROUP_MESSAGE, priority=0)
+    async def on_group_emoji_like(self, event: AstrMessageEvent):
+        """群聊智能贴表情（优先级低于闭嘴/休眠与多机防抖，高于读空气拦截，支持不说话也能轻贴表情）。"""
+        engine = getattr(self, "_emoji_like_engine", None)
+        if engine is None or not engine.is_allowed(event):
+            return
+        if getattr(event, "is_at_or_wake_command", False):
+            return
+        chain = event.get_messages() or []
+        try:
+            from astrbot.api.message_components import Face as _FaceComp
+        except Exception:
+            _FaceComp = None
+        if _FaceComp is not None:
+            face_ids = [
+                int(seg.id)
+                for seg in chain
+                if isinstance(seg, _FaceComp) and str(getattr(seg, "id", "")).isdigit()
+            ]
+            if face_ids and random.random() < engine.settings.emoji_follow_prob:
+                await engine.apply_emoji_like(event, face_ids)
+        text = str(event.get_message_str() or "").strip()
+        if text and random.random() < engine.settings.emoji_like_prob:
+            engine.spawn_active_like(event, text)
+
+    async def _handle_emoji_like_command(self, event: AstrMessageEvent, arg: str) -> str | None:
+        engine = getattr(self, "_emoji_like_engine", None)
+        if engine is None:
+            return "【感知中枢】智能贴表情引擎尚未就绪。"
+        tok = (arg or "").strip()
+        if tok in ("开", "关"):
+            if not event.is_admin():
+                return "【感知中枢】权限不足：只有 AstrBot 管理员可以开关智能贴表情。"
+            want = tok == "开"
+            from .settings_page import SAVE_LOCK, read_effective
+            async with SAVE_LOCK:
+                current = read_effective(self.config, plugin_config=getattr(self, "_plugin_config", None))
+                current["emoji_like_enabled"] = want
+                self.config["emoji_like_enabled"] = want
+                self.config.save_config(current)
+                engine.configure(current)
+            return f"【感知中枢】群聊智能贴表情已{'开启' if want else '关闭'}（已保存生效）。"
+
+        if event.get_platform_name() != "aiocqhttp":
+            return "【感知中枢】贴表情仅支持 QQ（aiocqhttp）平台。"
+        if not engine.settings.enabled:
+            return "【感知中枢】当前未开启智能贴表情；管理员可发送 `/感知 贴表情 开` 或在「感知中枢 → 设置」开启。"
+
+        chain = event.get_messages() or []
+        reply = next((seg for seg in chain if isinstance(seg, Reply)), None)
+        if not reply or not getattr(reply, "id", None):
+            return "请先引用一条消息再发送 `/贴表情 [数量]`。"
+
+        count = 5
+        if tok:
+            if not tok.isdigit():
+                return "数量须为正整数（1～20），例如 `/贴表情 3`。"
+            count = max(1, min(engine.settings.max_emoji_count, int(tok)))
+
+        reply_chain = getattr(reply, "chain", None) or []
+        reply_text = str(getattr(reply, "text", "") or "").strip()
+        images = [seg.url for seg in reply_chain if isinstance(seg, Image) and getattr(seg, "url", None)]
+        if not reply_text and not images:
+            return "被引用的消息没有可识别的文字或图片内容。"
+
+        emotion = await engine.judge_emotion(event, text=reply_text, image_urls=images or None)
+        ids = engine.pick_emoji_ids(emotion, need_count=count)
+        ok = await engine.apply_emoji_like(event, ids, message_id=reply.id)
+        if ok <= 0:
+            return "贴表情发送失败，请稍后再试。"
+        return None
+
+    @filter.command("贴表情")
+    async def cmd_emoji_like(self, event: AstrMessageEvent):
+        """引用一条消息为其贴上符合情绪的 QQ 表情（/感知 贴表情 快捷别名）。"""
+        event.stop_event()
+        body = re.sub(r"^/?贴表情(?:\s+|$)", "", event.get_message_str().strip(), count=1).strip()
+        msg = await self._handle_emoji_like_command(event, body)
+        if msg:
+            yield event.plain_result(msg)
+
+    @filter.command('感知', alias={'感知中枢'})
     async def hub_status_command(self, event: AstrMessageEvent, action: str = '状态', arg: str = ''):
         event.stop_event()
         act = (action or '状态').strip().lower()
@@ -14222,13 +14320,14 @@ class ChatPlus(Star):
 
         if act in ('帮助', 'help'):
             yield event.plain_result(
-                '【互动中枢 v1.1.2 指令一览】\n'
-                '1. 互动中枢与维护（带 /）：\n'
-                '  · /互动（或 /互动中枢）：查看状态总览与当前频度档位\n'
-                '  · /互动 频度 [潜水|安静|活跃|话痨]：查看或切换互动频度（切换仅管理员）\n'
-                '  · /互动 重置本群：清本群读空气缓存与截止点（仅管理员，免重启）\n'
-                '  · /互动 重置全部：清全部群缓存与状态（仅管理员，免重启）\n'
-                '  · /互动 清图缓存：清群聊识图描述缓存（仅管理员，免重启）\n'
+                '【感知中枢 v1.0.0 指令一览】\n'
+                '1. 感知中枢与维护（带 /）：\n'
+                '  · /感知（或 /感知中枢）：查看状态总览、频度档位与 LL 联动状态\n'
+                '  · /感知 频度 [潜水|安静|活跃|话痨]：查看或切换互动频度（切换仅管理员）\n'
+                '  · /感知 贴表情 [数量|开|关]：引用消息贴表情或开关自动贴表情（别名 /贴表情）\n'
+                '  · /感知 重置本群：清本群读空气缓存与截止点（仅管理员，免重启）\n'
+                '  · /感知 重置全部：清全部群缓存与状态（仅管理员，免重启）\n'
+                '  · /感知 清图缓存：清群聊识图描述缓存（仅管理员，免重启）\n'
                 '  · /botchat（或 /双机对话）[状态|重置|暂停|恢复]（仅管理员）\n'
                 '2. 会话闭嘴与休眠（直接发或带 /）：\n'
                 '  · 闭嘴 [时长] / 说话｜睡觉 [时长] / 醒醒\n'
@@ -14239,6 +14338,12 @@ class ChatPlus(Star):
             )
             return
 
+        if act == '贴表情':
+            msg = await self._handle_emoji_like_command(event, sub)
+            if msg:
+                yield event.plain_result(msg)
+            return
+
         if act in ('频度', '频率', '档位', 'freq', 'preset'):
             from .settings_page import read_effective
             from .utils.frequency_presets import FREQUENCY_PRESETS, format_frequency_summary
@@ -14246,9 +14351,9 @@ class ChatPlus(Star):
             if not sub:
                 current = read_effective(self.config, plugin_config=getattr(self, '_plugin_config', None))
                 lines = [
-                    '【互动中枢 · 互动频度】',
+                    '【感知中枢 · 互动频度】',
                     '当前档位：' + format_frequency_summary(current),
-                    '可选快捷档位（管理员发送 /互动 频度 <档位> 切换）：',
+                    '可选快捷档位（管理员发送 /感知 频度 <档位> 切换）：',
                 ]
                 for p in FREQUENCY_PRESETS:
                     lines.append(f"  · {p['short']}（{p['label']}）：{p['stats']} — {p['summary']}")
@@ -14256,7 +14361,7 @@ class ChatPlus(Star):
                 return
 
             if not event.is_admin():
-                yield event.plain_result('【互动中枢】权限不足：只有 AstrBot 管理员可以切换互动频度。')
+                yield event.plain_result('【感知中枢】权限不足：只有 AstrBot 管理员可以切换互动频度。')
                 return
             reply = await self._apply_frequency_preset_command(sub)
             yield event.plain_result(reply)
@@ -14264,56 +14369,60 @@ class ChatPlus(Star):
 
         if act in ('重置本群', 'reset_here'):
             if not self._is_hub_op_allowed(event, self.plugin_gcp_reset_here_allowed_user_ids):
-                yield event.plain_result('【互动中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「重置本群」。')
+                yield event.plain_result('【感知中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「重置本群」。')
                 return
             try:
                 await self._reset_session_data(event)
-                yield event.plain_result('【互动中枢】已清空当前会话的插件缓存并设置历史截止点（免重启直接生效，未删除官方聊天记录）。')
+                yield event.plain_result('【感知中枢】已清空当前会话的插件缓存并设置历史截止点（免重启直接生效，未删除官方聊天记录）。')
             except Exception as exc:
-                logger.error('[互动中枢] 重置本群失败: %s', exc, exc_info=True)
-                yield event.plain_result(f'【互动中枢】重置本群失败：{exc}')
+                logger.error('[感知中枢] 重置本群失败: %s', exc, exc_info=True)
+                yield event.plain_result(f'【感知中枢】重置本群失败：{exc}')
             return
 
         if act in ('重置全部', 'reset_all', 'reset'):
             if not self._is_hub_op_allowed(event, self.plugin_gcp_reset_allowed_user_ids):
-                yield event.plain_result('【互动中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「重置全部」。')
+                yield event.plain_result('【感知中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「重置全部」。')
                 return
             try:
                 await self._reset_plugin_data_and_reload()
-                yield event.plain_result('【互动中枢】已清空所有会话的插件缓存与派生状态（免重启直接生效，未删除官方聊天记录与闭嘴状态）。')
+                yield event.plain_result('【感知中枢】已清空所有会话的插件缓存与派生状态（免重启直接生效，未删除官方聊天记录与闭嘴状态）。')
             except Exception as exc:
-                logger.error('[互动中枢] 重置全部失败: %s', exc, exc_info=True)
-                yield event.plain_result(f'【互动中枢】重置全部失败：{exc}')
+                logger.error('[感知中枢] 重置全部失败: %s', exc, exc_info=True)
+                yield event.plain_result(f'【感知中枢】重置全部失败：{exc}')
             return
 
         if act in ('清图缓存', 'clear_image_cache', '清缓存'):
             if not self._is_hub_op_allowed(event, self.gcp_clear_image_cache_allowed_user_ids):
-                yield event.plain_result('【互动中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「清图缓存」。')
+                yield event.plain_result('【感知中枢】权限不足：只有 AstrBot 管理员或授权用户可执行「清图缓存」。')
                 return
             cache = getattr(self, 'image_description_cache', None)
             if cache is None:
-                yield event.plain_result('【互动中枢】当前未启用群聊图片描述缓存，无需清理。')
+                yield event.plain_result('【感知中枢】当前未启用群聊图片描述缓存，无需清理。')
                 return
             try:
                 stats_before = cache.get_stats()
                 ok = cache.clear()
                 if ok:
-                    yield event.plain_result(f"【互动中枢】已清除 {stats_before.get('entry_count', 0)} 条群聊图片描述缓存（免重启立即生效）。")
+                    yield event.plain_result(f"【感知中枢】已清除 {stats_before.get('entry_count', 0)} 条群聊图片描述缓存（免重启立即生效）。")
                 else:
-                    yield event.plain_result('【互动中枢】图片描述缓存清理失败，请查看后台日志。')
+                    yield event.plain_result('【感知中枢】图片描述缓存清理失败，请查看后台日志。')
             except Exception as exc:
-                logger.error('[互动中枢] 清图缓存失败: %s', exc, exc_info=True)
-                yield event.plain_result(f'【互动中枢】清图缓存失败：{exc}')
+                logger.error('[感知中枢] 清图缓存失败: %s', exc, exc_info=True)
+                yield event.plain_result(f'【感知中枢】清图缓存失败：{exc}')
             return
 
         if act not in ('状态', 'status'):
-            yield event.plain_result('未知子命令。可用：/互动 [状态|帮助|频度|重置本群|重置全部|清图缓存]；详细参数请在「互动中枢 → 设置」中调整。')
+            yield event.plain_result('未知子命令。可用：/感知 [状态|帮助|频度|贴表情|重置本群|重置全部|清图缓存]；详细参数请在「感知中枢 → 设置」中调整。')
             return
 
         from .utils.frequency_presets import format_frequency_summary
+        from .utils.ll_ecosystem import format_ecosystem_line
 
         gp = getattr(self, 'poke_gameplay_settings', None)
         poke_on = bool(gp and gp.enabled)
+        el = getattr(self, '_emoji_like_engine', None)
+        el_on = bool(el and el.settings.enabled)
+        el_detail = f"（跟随 {el.settings.emoji_follow_prob:.0%} / 主动 {el.settings.emoji_like_prob:.0%}）" if el else ""
         wake_on = bool(self.config.get('wake_words_enabled', True))
         wake_cnt = len(self.config.get('wake_words', []) or [])
         bd = getattr(self, '_bot_dialogue_settings', None)
@@ -14328,8 +14437,9 @@ class ChatPlus(Star):
             rows = coord.status_summary(scope=canonical_scope(event.unified_msg_origin))
             if rows:
                 bd_detail = '｜本会话活跃 ' + str(len(rows)) + ' 路'
+        eco_line = format_ecosystem_line(self.context, 'astrbot_plugin_LL_Perception')
         yield event.plain_result(
-            '互动中枢（v1.1.2）\n'
+            '感知中枢（v1.0.0）\n'
             + '互动频度档位：' + format_frequency_summary(self.config) + '\n'
             + '当前会话闭嘴/休眠：' + shutup_state + '\n'
             + '群聊读空气：' + ('开启' if self.enable_group_chat else '关闭')
@@ -14337,9 +14447,10 @@ class ChatPlus(Star):
             + '唤醒词与含义：' + ('开启' if wake_on else '关闭') + f'（已配置 {wake_cnt} 条）\n'
             + '群冷场主动找话题：' + ('开启' if self.proactive_enabled else '关闭') + '\n'
             + '戳一戳互动玩法：' + ('开启' if poke_on else '关闭') + '\n'
+            + '群聊智能贴表情：' + ('开启' if el_on else '关闭') + el_detail + '\n'
             + '多机器人协同与私聊防抖：' + ('开启' if bd_on else '关闭') + f'（对端 {peer_cnt} 个{bd_detail}）\n'
-            + '常用指令：/互动 帮助、/互动 频度、/botchat、闭嘴/说话/睡觉/醒醒、/戳、/戳我、/停戳。\n'
-            + '可在 AstrBot 插件设置页的「基础设置 / 高级设置」中随时调整。'
+            + 'LL 联动生态：' + eco_line + '\n'
+            + '常用指令：/感知 帮助、/感知 频度、/贴表情、/botchat、闭嘴/说话/睡觉/醒醒、/戳、/停戳。'
         )
     # === POKE_GAMEPLAY_METHODS_V1 ===
     async def _save_user_poke_history(self, event: AstrMessageEvent, poke_info: dict) -> None:
@@ -14861,7 +14972,7 @@ class ChatPlus(Star):
             validate_word_entry,
         )
         if not bot_id:
-            return "无法确认当前机器人账号，请在「互动中枢 → 设置」中添加。"
+            return "无法确认当前机器人账号，请在「感知中枢 → 设置」中添加。"
         try:
             clean = validate_word_entry(word, "" if meaning is None else meaning, bot_id)
         except ValueError as exc:
@@ -14982,14 +15093,14 @@ class ChatPlus(Star):
         event.set_extra(MARK_STOP_REASON, (reason or "autonomous_stop").strip()[:120])
         if bd.debug_log:
             logger.info(
-                "[互动中枢:bot-dialogue] 模型主动决定安静结束本轮 | scope=%s | reason=%s",
+                "[感知中枢:bot-dialogue] 模型主动决定安静结束本轮 | scope=%s | reason=%s",
                 event.unified_msg_origin,
                 reason or "autonomous_stop",
             )
         return "已确认本轮保持安静不回复，请勿再输出任何额外正文。"
 
     def _is_bot_dialogue_command_like(self, event: AstrMessageEvent) -> bool:
-        """避免多机器人协调器吞掉任何框架命令、互动中枢命令或闭嘴/休眠指令。"""
+        """避免多机器人协调器吞掉任何框架命令、感知中枢命令或闭嘴/休眠指令。"""
         from astrbot.core.star.filter.command import CommandFilter
         from astrbot.core.star.filter.command_group import CommandGroupFilter
         from .utils.bot_dialogue import extract_plain_text
@@ -15013,7 +15124,7 @@ class ChatPlus(Star):
         for prefix in prefixes:
             if isinstance(prefix, str) and prefix and text.startswith(prefix):
                 body = text[len(prefix) :].strip()
-                if body.startswith(("botchat", "双机对话", "互动", "互动中枢", "停戳", "别戳了", "闭嘴", "说话", "睡觉", "醒醒", "休眠", "醒来")):
+                if body.startswith(("botchat", "双机对话", "感知", "感知中枢", "贴表情", "停戳", "别戳了", "闭嘴", "说话", "睡觉", "醒醒", "休眠", "醒来")):
                     return True
         return False
 
@@ -15076,7 +15187,7 @@ class ChatPlus(Star):
                 event.stop_event()
                 if bd.debug_log:
                     logger.info(
-                        "[互动中枢:bot-dialogue] 群聊对端处于冷却期，仅记录群缓存不回复 | scope=%s | peer=%s",
+                        "[感知中枢:bot-dialogue] 群聊对端处于冷却期，仅记录群缓存不回复 | scope=%s | peer=%s",
                         scope,
                         sender_id,
                     )
@@ -15118,7 +15229,7 @@ class ChatPlus(Star):
                 event.stop_event()
                 if bd.debug_log:
                     logger.info(
-                        "[互动中枢:bot-dialogue] 群聊触发安全静默收尾 | scope=%s | peer=%s | reason=%s",
+                        "[感知中枢:bot-dialogue] 群聊触发安全静默收尾 | scope=%s | peer=%s | reason=%s",
                         scope,
                         sender_id,
                         outcome.reason,
@@ -15138,7 +15249,7 @@ class ChatPlus(Star):
                 coord.activate_group_pair(scope, sender_id)
             if bd.debug_log:
                 logger.info(
-                    "[互动中枢:bot-dialogue] 群聊放行聚合批次 | scope=%s | peer=%s | count=%d | bypass_gcp=%s",
+                    "[感知中枢:bot-dialogue] 群聊放行聚合批次 | scope=%s | peer=%s | count=%d | bypass_gcp=%s",
                     scope,
                     sender_id,
                     outcome.fragment_count,
@@ -15168,7 +15279,7 @@ class ChatPlus(Star):
             event.stop_event()
             if bd.debug_log:
                 logger.info(
-                    "[互动中枢:bot-dialogue] 私聊触发安全静默收尾 | scope=%s | peer=%s | reason=%s",
+                    "[感知中枢:bot-dialogue] 私聊触发安全静默收尾 | scope=%s | peer=%s | reason=%s",
                     scope,
                     sender_id,
                     outcome.reason,
@@ -15182,7 +15293,7 @@ class ChatPlus(Star):
         event.set_extra(MARK_PROCESSING_TOKEN, outcome.processing_token)
         if bd.debug_log:
             logger.info(
-                "[互动中枢:bot-dialogue] 私聊放行聚合批次 | scope=%s | peer=%s | count=%d",
+                "[感知中枢:bot-dialogue] 私聊放行聚合批次 | scope=%s | peer=%s | count=%d",
                 scope,
                 sender_id,
                 outcome.fragment_count,
@@ -15316,7 +15427,7 @@ class ChatPlus(Star):
             coord.record_autonomous_stop(scope, peer_id, reason=reason, token=token)
             if bd.debug_log:
                 logger.info(
-                    "[互动中枢:bot-dialogue] 本轮静默收尾已完成 | scope=%s | peer=%s | reason=%s",
+                    "[感知中枢:bot-dialogue] 本轮静默收尾已完成 | scope=%s | peer=%s | reason=%s",
                     scope,
                     peer_id,
                     reason,
@@ -15413,7 +15524,7 @@ class ChatPlus(Star):
             rows = coord.status_summary(scope=scope)
             peers = ", ".join(sorted(bd.peer_bot_ids)) or "（未配置）"
             lines = [
-                f"互动中枢 · 多机器人对话协调（{'已启用' if bd.enabled else '已关闭'}）",
+                f"感知中枢 · 多机器人对话协调（{'已启用' if bd.enabled else '已关闭'}）",
                 f"对端机器人 ID：{peers}",
                 f"聚合参数：静默 {bd.debounce_seconds:.1f}s / 宽限 +{bd.incomplete_grace_seconds:.1f}s / 上限 {bd.max_wait_seconds:.1f}s",
                 f"私聊协同：{'开' if bd.enable_private else '关'}（普通私聊合并：{'开' if bd.aggregate_all_private else '关'}）｜群聊连聊：{'开' if bd.enable_group else '关'}｜私聊免分段：{'开' if bd.disable_segment_in_private_bot_chat else '关'}",

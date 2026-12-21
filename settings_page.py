@@ -1,4 +1,4 @@
-"""互动中枢 v1.1.0 原生 AstrBot 双页设置页（频度快捷预设、唤醒词、多机器人协调、会话闭嘴休眠与 2 项模型双向同步）。"""
+"""感知中枢 v1.0.0 原生 AstrBot 双页设置页（频度快捷预设、LL 联动状态、唤醒词、智能贴表情、多机器人协调、会话闭嘴休眠与 3 项模型双向同步）。"""
 import asyncio
 import copy
 import hashlib
@@ -28,11 +28,13 @@ from .settings_layout import (
     locate,
     widget_kind,
 )
+from .utils.emoji_like import DEFAULT_EMOTIONS_MAPPING
 from .utils.frequency_presets import public_presets
+from .utils.ll_ecosystem import collect_ll_ecosystem
 from .utils.wake_words import extract_plain_keywords, normalize_wake_words_list
 
-NAME = "astrbot_plugin_LL_Interaction"
-DISPLAY_NAME = "互动中枢"
+NAME = "astrbot_plugin_LL_Perception"
+DISPLAY_NAME = "感知中枢"
 SCHEMA = json.loads(Path(__file__).with_name("settings_schema.json").read_text(encoding="utf-8"))
 COMMON = {
     path: (group, label, field)
@@ -41,10 +43,11 @@ COMMON = {
 }
 SAVE_LOCK = asyncio.Lock()
 
-# 与 AstrBot 插件配置弹窗（_conf_schema.json）保持双向同步的 2 个模型字段
+# 与 AstrBot 插件配置弹窗（_conf_schema.json）保持双向同步的 3 个模型字段
 MODEL_PATHS = {
     "decision_ai_provider_id": "decision_ai_provider_id",
     "image_to_text_provider_id": "image_to_text_provider_id",
+    "emoji_like_judge_provider_id": "emoji_like_judge_provider_id",
 }
 
 REMOVED_POPUP_KEYS = ("wake_provider", "private_image_to_text_provider_id")
@@ -61,6 +64,12 @@ MODEL_SCHEMA_DEFAULTS = {
         "_special": "select_provider",
         "default": "",
         "description": "群聊图片识别模型",
+    },
+    "emoji_like_judge_provider_id": {
+        "type": "string",
+        "_special": "select_provider",
+        "default": "",
+        "description": "贴表情情感判断模型",
     },
 }
 
@@ -108,6 +117,13 @@ EXTRA_SCHEMA_DEFAULTS = {
     "shutup_group_card_sleep_template": {"type": "string", "default": "{original_name}[睡觉 {duration}]", "description": "睡觉时群昵称模板"},
     "shutup_group_card_interval": {"type": "int", "default": 60, "min": 10, "max": 3600, "description": "群昵称倒计时刷新间隔（秒）"},
     "shutup_priority": {"type": "int", "default": 10000, "min": 0, "max": 1000000000, "description": "闭嘴/休眠守卫处理器优先级"},
+    "emoji_like_enabled": {"type": "bool", "default": False, "description": "启用群聊智能贴表情"},
+    "emoji_like_follow_prob": {"type": "float", "default": 0.1, "min": 0.0, "max": 1.0, "description": "跟随群友 QQ 表情贴同款概率"},
+    "emoji_like_like_prob": {"type": "float", "default": 0.03, "min": 0.0, "max": 1.0, "description": "主动情感分析贴表情概率"},
+    "emoji_like_interval": {"type": "float", "default": 0.4, "min": 0.05, "max": 5.0, "description": "连续贴表情间隔（秒）"},
+    "emoji_like_max_emoji_count": {"type": "int", "default": 10, "min": 1, "max": 20, "description": "单条消息最多连贴表情数"},
+    "emoji_like_emotions_mapping_list": {"type": "list", "default": list(DEFAULT_EMOTIONS_MAPPING), "description": "情感 → QQ 表情 ID 映射表"},
+    "emoji_like_excluded_sessions": {"type": "list", "default": [], "description": "自动贴表情排除群列表（UMO）"},
 }
 
 
@@ -404,6 +420,7 @@ class SettingsPage:
                 "providers": sorted(set(providers)),
                 "calendar_connected": cal_connected,
                 "frequency_presets": public_presets(),
+                "ll_ecosystem": collect_ll_ecosystem(self.plugin.context, NAME),
             }
         )
 

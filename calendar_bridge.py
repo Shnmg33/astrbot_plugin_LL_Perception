@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import math
 from typing import Any
 
-NAME = "astrbot_plugin_LL_Interaction"
+NAME = "astrbot_plugin_LL_Perception"
 LIFE_CORE = "astrbot_plugin_life_core"
 CALENDAR = "astrbot_plugin_lingxi_schedule"
 DEFAULTS = {"respect_availability": True}

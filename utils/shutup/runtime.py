@@ -209,7 +209,7 @@ class RuntimeGuards:
         self.install_tools()
         self.install_background()
         self.watchdog = asyncio.create_task(self.watch(), name="hub-shutup-sleep-guard")
-        logger.info("[互动中枢:shutup] 原生两层会话守卫已安装（闭嘴仅关闭 LLM 通道，睡觉全拦截）")
+        logger.info("[感知中枢:shutup] 原生两层会话守卫已安装（闭嘴仅关闭 LLM 通道，睡觉全拦截）")
 
     def install_message_metadata(self) -> None:
         from astrbot.core.message.message_event_result import MessageChain
@@ -491,7 +491,7 @@ class RuntimeGuards:
                 return await _old(context, config, plugin_instance, chat_key)
 
             self.patch(manager, "trigger_proactive_chat", classmethod(trigger))
-            logger.info("[互动中枢:shutup] 已接管群冷场主动消息的会话闭嘴/休眠检查")
+            logger.info("[感知中枢:shutup] 已接管群冷场主动消息的会话闭嘴/休眠检查")
 
     async def watch(self) -> None:
         while self.active:

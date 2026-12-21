@@ -199,6 +199,37 @@ function applyFrequencyPreset(preset) {
   }
 }
 
+function buildEcosystemCard() {
+  const items = Array.isArray(data?.ll_ecosystem) ? data.ll_ecosystem : [];
+  if (!items.length) return null;
+  const activeCount = items.filter((x) => x.activated).length;
+
+  const card = el("section", undefined, "card eco-card");
+  card.id = "sec-ll-ecosystem";
+  const head = el("div", undefined, "card-head");
+  const headRow = el("div", undefined, "preset-head-row");
+  headRow.append(
+    el("h2", "LL 系列联动状态"),
+    el("span", `${activeCount}/${items.length} 运行中`, "preset-pill")
+  );
+  head.append(
+    headRow,
+    el("p", "感知中枢负责入站听感与轻互动；表达中枢负责纯文本节奏与随文附件槽位，与生命中枢、表情图库、生活宝石匣轻量联动。")
+  );
+
+  const grid = el("div", undefined, "eco-grid");
+  for (const it of items) {
+    const cls = ["eco-item", it.status || "missing", it.current ? "current" : ""].filter(Boolean).join(" ");
+    const box = el("div", undefined, cls);
+    const top = el("div", undefined, "eco-top");
+    top.append(el("span", "", "eco-dot"), el("span", it.current ? `${it.name}（当前）` : it.name));
+    box.append(top, el("span", it.role || "", "eco-role"), el("span", it.status_text || "", "eco-state"));
+    grid.append(box);
+  }
+  card.append(head, grid);
+  return card;
+}
+
 function buildPresetCard() {
   const presets = Array.isArray(data?.frequency_presets) ? data.frequency_presets : [];
   if (!presets.length) return null;
@@ -593,6 +624,18 @@ function render() {
   let fieldIndex = 0;
 
   if (currentPage === "basic") {
+    const ecoCard = buildEcosystemCard();
+    if (ecoCard) {
+      const tocEco = el("button", undefined, "toc-link");
+      tocEco.type = "button";
+      tocEco.append(el("span", "LL 联动状态"), el("span", `${data.ll_ecosystem.length}`, "toc-count"));
+      tocEco.addEventListener("click", () => {
+        const target = document.getElementById("sec-ll-ecosystem");
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      tocNodes.push(tocEco);
+      cardNodes.push(ecoCard);
+    }
     const presetCard = buildPresetCard();
     if (presetCard) {
       const tocPreset = el("button", undefined, "toc-link");
@@ -735,7 +778,7 @@ $("save").addEventListener("click", async () => {
 
 (async () => {
   try {
-    if (!bridge) throw new Error("请从 AstrBot 插件管理打开「互动中枢 → 设置」。");
+    if (!bridge) throw new Error("请从 AstrBot 插件管理打开「感知中枢 → 设置」。");
     const applyTheme = (ctx) => {
       document.documentElement.dataset.dark = String(Boolean(ctx?.isDark));
     };

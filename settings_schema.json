@@ -2736,5 +2736,69 @@
     "max": 1000000000,
     "hint": "默认 10000，先于多机器人协调和普通群聊逻辑执行。",
     "default": 10000
+  },
+  "emoji_like_enabled": {
+    "description": "启用群聊智能贴表情",
+    "type": "bool",
+    "default": false
+  },
+  "emoji_like_judge_provider_id": {
+    "description": "贴表情情感判断模型",
+    "type": "string",
+    "_special": "select_provider",
+    "default": ""
+  },
+  "emoji_like_follow_prob": {
+    "description": "跟随群友 QQ 表情贴同款概率",
+    "type": "float",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.1
+  },
+  "emoji_like_like_prob": {
+    "description": "主动情感分析贴表情概率",
+    "type": "float",
+    "min": 0.0,
+    "max": 1.0,
+    "default": 0.03
+  },
+  "emoji_like_interval": {
+    "description": "连续贴表情间隔（秒）",
+    "type": "float",
+    "min": 0.05,
+    "max": 5.0,
+    "default": 0.4
+  },
+  "emoji_like_max_emoji_count": {
+    "description": "单条消息最多连贴表情数",
+    "type": "int",
+    "min": 1,
+    "max": 20,
+    "default": 10
+  },
+  "emoji_like_emotions_mapping_list": {
+    "description": "情感 → QQ 表情 ID 映射表",
+    "type": "list",
+    "default": [
+      "开心：2 74 109 272 295 305 318 319 324 339",
+      "得意：4 16 28 29 99 101 178 269 270 277 283 299 307 336 426",
+      "害羞：6 20 21",
+      "难过：5 34 35 36 37 173 264 265 267 425",
+      "纠结：106 176 262 263 270",
+      "生气：11 26 31 105",
+      "惊讶：3 325",
+      "疑惑：32 268",
+      "恳求：111 353",
+      "可怕：1 286",
+      "尴尬：100 306 342 344 347",
+      "无语：46 97 181 271 281 284 287 312 352 357 427",
+      "恶心：19 59 323",
+      "无聊：8 25 285 293"
+    ]
+  },
+  "emoji_like_excluded_sessions": {
+    "description": "自动贴表情排除群列表（UMO）",
+    "type": "list",
+    "default": []
   }
 }
