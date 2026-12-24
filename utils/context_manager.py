@@ -2634,11 +2634,12 @@ class ContextManager:
                 unified_msg_origin=unified_msg_origin, conversation_id=curr_cid
             )
 
-            # 5. 构建完整的历史列表（包含已有历史+新消息）
+            # 5. 构建完整的历史列表（先快照 base_history，不原地污染 conversation.content）
             if conversation and conversation.content:
-                history_list = conversation.content
+                base_history = list(conversation.content)
             else:
-                history_list = []
+                base_history = []
+            history_list = list(base_history)
 
             if DEBUG_MODE:
                 logger.info(f"[官方保存] 当前对话有 {len(history_list)} 条历史消息")
@@ -2655,12 +2656,13 @@ class ContextManager:
                     f"[官方保存] 准备保存，新增2条消息，总计 {len(history_list)} 条"
                 )
 
-            # 7. 使用官方API保存（支持 AstrBot 4.30+ 乐观锁冲突自动重载合并重试）
+            # 7. 使用官方API保存（支持 AstrBot 4.30+ 乐观锁冲突 3-way 合并重试）
             success = await ContextManager._try_official_save(
                 cm,
                 unified_msg_origin,
                 curr_cid,
                 history_list,
+                base_history=base_history,
                 new_entries=new_entries,
             )
 
@@ -2710,24 +2712,87 @@ class ContextManager:
         candidate_history: list,
         new_entries: list | None = None,
         max_len: int = 150,
+        base_history: list | None = None,
+        cached_entries: list | None = None,
     ) -> list:
+        """基于 base_history 的三路合并（3-way merge）：
+        仅对比 base_history 之后并发新增的片段 concurrent_added，避免历史中已有相同短句
+        （如先前的「在吗」）在并发冲突重试时误把本轮新「在吗」当成重复项跳过。
+        """
+        from collections import Counter
+
         def _sig(item) -> str:
             try:
                 return json.dumps(item, sort_keys=True, ensure_ascii=False)
             except Exception:
                 return repr(item)
 
-        recent_sigs = {_sig(item) for item in latest_history[-30:]}
-        if new_entries is not None:
-            delta = [item for item in new_entries if _sig(item) not in recent_sigs]
+        def _align_prefix(base_sigs: list[str], target_sigs: list[str]) -> int:
+            """找到 base_sigs 的最长后缀与 target_sigs 前缀重合的长度（兼容 150 条截断）。"""
+            if not base_sigs or not target_sigs:
+                return 0
+            max_k = min(len(base_sigs), len(target_sigs))
+            for k in range(max_k, 0, -1):
+                if base_sigs[-k:] == target_sigs[:k]:
+                    return k
+            return 0
+
+        def _contains_contiguous(haystack: list[str], needle: list[str]) -> bool:
+            n = len(needle)
+            if n == 0 or n > len(haystack):
+                return False
+            for i in range(len(haystack) - n + 1):
+                if haystack[i : i + n] == needle:
+                    return True
+            return False
+
+        latest_sigs = [_sig(item) for item in latest_history]
+        base_sigs = [_sig(item) for item in base_history] if base_history is not None else None
+
+        if base_sigs is not None:
+            aligned_k = _align_prefix(base_sigs, latest_sigs)
+            concurrent_sigs = latest_sigs[aligned_k:]
         else:
-            # 未显式传入 new_entries 时，找到 candidate 尾部尚未落库的新消息
-            delta = []
-            for item in reversed(candidate_history):
-                if _sig(item) in recent_sigs:
-                    break
+            concurrent_sigs = []
+
+        delta: list = []
+
+        # 1. 缓存转正消息：仅与 base_history 之后并发新增的条目比对，避免被更早历史误伤
+        if cached_entries:
+            rem_concurrent = Counter(concurrent_sigs)
+            for item in cached_entries:
+                s = _sig(item)
+                if rem_concurrent[s] > 0:
+                    rem_concurrent[s] -= 1
+                    continue
                 delta.append(item)
-            delta.reverse()
+
+        # 2. 本轮对话消息（用户消息 + AI 回复）：作为一个整体连续序列判定是否已并发落库
+        if new_entries is not None:
+            turn_list = list(new_entries)
+            if turn_list:
+                turn_sigs = [_sig(item) for item in turn_list]
+                if not _contains_contiguous(concurrent_sigs, turn_sigs):
+                    delta.extend(turn_list)
+        elif cached_entries is None:
+            # 兼容未显式传入 cached_entries / new_entries 的旧调用
+            cand_sigs = [_sig(item) for item in candidate_history]
+            if base_sigs is not None:
+                cand_k = _align_prefix(base_sigs, cand_sigs)
+                inferred = list(candidate_history[cand_k:])
+                if inferred:
+                    inf_sigs = [_sig(item) for item in inferred]
+                    if not _contains_contiguous(concurrent_sigs, inf_sigs):
+                        delta.extend(inferred)
+            else:
+                overlap = _align_prefix(latest_sigs, cand_sigs)
+                inferred = list(candidate_history[overlap:]) if overlap > 0 else []
+                if not inferred and candidate_history:
+                    tail = candidate_history[-2:]
+                    if not _contains_contiguous(latest_sigs[-30:], [_sig(x) for x in tail]):
+                        inferred = list(tail)
+                delta.extend(inferred)
+
         merged = list(latest_history) + delta
         if max_len > 0 and len(merged) > max_len:
             merged = merged[-max_len:]
@@ -2740,6 +2805,8 @@ class ContextManager:
         conversation_id: str,
         history_list: list,
         new_entries: list | None = None,
+        base_history: list | None = None,
+        cached_entries: list | None = None,
     ) -> bool:
         """
         尝试多种方法保存到官方对话管理器（支持 AstrBot 4.30+ 乐观锁冲突重载合并重试）
@@ -2838,6 +2905,8 @@ class ContextManager:
                                     latest_list,
                                     history_list,
                                     new_entries=new_entries,
+                                    base_history=base_history,
+                                    cached_entries=cached_entries,
                                 )
                                 continue
                             except Exception as reload_err:
@@ -3027,6 +3096,8 @@ class ContextManager:
                     history_list = []
             else:
                 history_list = []
+            base_history = list(history_list)
+            added_cached_entries = []
 
             def make_content_hashable(content):
                 if isinstance(content, list):
@@ -3071,11 +3142,11 @@ class ContextManager:
                                     "image_url": {"url": img_url},
                                 }
                             )
-                    history_list.append({"role": "user", "content": multimodal_content})
+                    entry = {"role": "user", "content": multimodal_content}
                 else:
-                    history_list.append(
-                        {"role": "user", "content": cached_msg["content"]}
-                    )
+                    entry = {"role": "user", "content": cached_msg["content"]}
+                history_list.append(entry)
+                added_cached_entries.append(entry)
 
                 if hashable_content is not None:
                     existing_contents.add(hashable_content)
@@ -3086,7 +3157,13 @@ class ContextManager:
                 history_list = history_list[-MAX_HISTORY_LENGTH:]
 
             success = await ContextManager._try_official_save(
-                cm, unified_msg_origin, curr_cid, history_list
+                cm,
+                unified_msg_origin,
+                curr_cid,
+                history_list,
+                base_history=base_history,
+                cached_entries=added_cached_entries,
+                new_entries=[],
             )
             if success:
                 parts = ["platform_message_history", "conversations"]
@@ -3277,6 +3354,9 @@ class ContextManager:
                     logger.info("[官方保存+缓存转正] 对话历史为空，从头开始")
                 history_list = []
 
+            base_history = list(history_list)
+            added_cached_entries = []
+
             # 6. 添加需要转正的缓存消息（去重）
             cache_converted = 0
             if cached_messages:
@@ -3350,9 +3430,9 @@ class ContextManager:
                                                 }
                                             )
 
-                                    history_list.append(
-                                        {"role": "user", "content": multimodal_content}
-                                    )
+                                    entry = {"role": "user", "content": multimodal_content}
+                                    history_list.append(entry)
+                                    added_cached_entries.append(entry)
                                     image_count += len(cached_image_urls)
 
                                     if DEBUG_MODE:
@@ -3361,12 +3441,12 @@ class ContextManager:
                                         )
                                 else:
                                     # 无图片URL，使用普通文本格式
-                                    history_list.append(
-                                        {
-                                            "role": "user",
-                                            "content": cached_msg["content"],
-                                        }
-                                    )
+                                    entry = {
+                                        "role": "user",
+                                        "content": cached_msg["content"],
+                                    }
+                                    history_list.append(entry)
+                                    added_cached_entries.append(entry)
 
                                 existing_contents.add(
                                     hashable_content
@@ -3380,9 +3460,9 @@ class ContextManager:
                                 logger.warning(
                                     f"[官方保存+缓存转正] 缓存消息content转换失败: {e}，仍添加"
                                 )
-                            history_list.append(
-                                {"role": "user", "content": cached_msg["content"]}
-                            )
+                            entry = {"role": "user", "content": cached_msg["content"]}
+                            history_list.append(entry)
+                            added_cached_entries.append(entry)
                             added_count += 1
 
                 cache_converted = added_count
@@ -3581,8 +3661,11 @@ class ContextManager:
                             )
 
             # 7. 添加当前用户消息（如果有）
+            turn_entries = []
             if user_message:
-                history_list.append({"role": "user", "content": user_message})
+                user_entry = {"role": "user", "content": user_message}
+                history_list.append(user_entry)
+                turn_entries.append(user_entry)
                 if DEBUG_MODE:
                     logger.info(
                         f"[官方保存+缓存转正] 添加用户消息: {user_message[:50]}..."
@@ -3594,7 +3677,9 @@ class ContextManager:
 
             # 8. 添加AI回复（可选）
             if bot_message:
-                history_list.append({"role": "assistant", "content": bot_message})
+                bot_entry = {"role": "assistant", "content": bot_message}
+                history_list.append(bot_entry)
+                turn_entries.append(bot_entry)
                 if DEBUG_MODE:
                     logger.info(
                         f"[官方保存+缓存转正] 添加AI回复: {bot_message[:50]}..."
@@ -3629,9 +3714,15 @@ class ContextManager:
                     "[官方保存+缓存转正] ========== 调用底层保存方法 =========="
                 )
 
-            # 9. 使用官方API保存
+            # 9. 使用官方API保存（显式传入 base_history / cached_entries / turn_entries 以支持安全 3-way 冲突重试）
             success = await ContextManager._try_official_save(
-                cm, unified_msg_origin, curr_cid, history_list
+                cm,
+                unified_msg_origin,
+                curr_cid,
+                history_list,
+                base_history=base_history,
+                cached_entries=added_cached_entries,
+                new_entries=turn_entries,
             )
 
             if success:

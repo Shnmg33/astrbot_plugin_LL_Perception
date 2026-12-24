@@ -151,20 +151,31 @@ class EmojiLikeEngine:
         self.valid_pool = (
             list(dict.fromkeys(eid for ids in self.mapping.values() for eid in ids)) or list(SAFE_FALLBACK_IDS)
         )
+        if not self.settings.enabled:
+            # 关闭开关时立即取消尚未发出的后台贴表情任务，防止关闭后仍冒出迟到贴表情
+            for t in list(self._tasks):
+                if not t.done():
+                    t.cancel()
 
-    def is_allowed(self, event: Any) -> bool:
+    def is_still_enabled_for(self, event: Any) -> bool:
+        """发送前复检开关与排除会话（不检查 event.is_stopped()，避免误伤读空气拦截后的正常静默贴表情）。"""
         if not self.settings.enabled:
             return False
-        if event.get_platform_name() != "aiocqhttp" or event.is_stopped():
-            return False
-        sender = str(event.get_sender_id() or "").strip()
-        self_id = str(event.get_self_id() or "").strip()
-        if sender and self_id and sender == self_id:
+        if event.get_platform_name() != "aiocqhttp":
             return False
         umo = str(event.unified_msg_origin)
         gid = event.get_group_id()
         scope = f"{event.get_platform_id()}:GroupMessage:{gid}" if gid else umo
         if umo in self.settings.excluded_sessions or scope in self.settings.excluded_sessions:
+            return False
+        return True
+
+    def is_allowed(self, event: Any) -> bool:
+        if not self.is_still_enabled_for(event) or event.is_stopped():
+            return False
+        sender = str(event.get_sender_id() or "").strip()
+        self_id = str(event.get_self_id() or "").strip()
+        if sender and self_id and sender == self_id:
             return False
         return True
 
@@ -266,7 +277,16 @@ class EmojiLikeEngine:
         event: Any,
         emoji_ids: list[int],
         message_id: int | str | None = None,
+        *,
+        respect_excluded: bool = False,
+        should_continue: Any = None,
     ) -> int:
+        if not self.settings.enabled:
+            return 0
+        if respect_excluded and not self.is_still_enabled_for(event):
+            return 0
+        if callable(should_continue) and not should_continue():
+            return 0
         bot = getattr(event, "bot", None)
         if bot is None or not hasattr(bot, "set_msg_emoji_like"):
             return 0
@@ -281,6 +301,12 @@ class EmojiLikeEngine:
         for idx, eid in enumerate(deduped):
             if idx > 0:
                 await asyncio.sleep(self.settings.emoji_interval)
+                if not self.settings.enabled:
+                    break
+                if respect_excluded and not self.is_still_enabled_for(event):
+                    break
+                if callable(should_continue) and not should_continue():
+                    break
             try:
                 await bot.set_msg_emoji_like(message_id=mid, emoji_id=eid, set=True)
                 ok_count += 1
@@ -288,14 +314,24 @@ class EmojiLikeEngine:
                 logger.warning("[感知中枢:贴表情] 贴表情 %s 失败: %s", eid, exc)
         return ok_count
 
-    def spawn_active_like(self, event: Any, text: str) -> None:
+    def spawn_active_like(self, event: Any, text: str, *, should_continue: Any = None) -> None:
         async def _worker():
             try:
                 emotion = await self.judge_emotion(event, text=text)
                 if not emotion:
                     return
+                # 模型返回后再复检开关、排除群及会话休眠状态，堵住中途关闭的竞态窗口
+                if not self.is_still_enabled_for(event):
+                    return
+                if callable(should_continue) and not should_continue():
+                    return
                 ids = self.pick_emoji_ids(emotion, need_count=1)
-                await self.apply_emoji_like(event, ids)
+                await self.apply_emoji_like(
+                    event,
+                    ids,
+                    respect_excluded=True,
+                    should_continue=should_continue,
+                )
             except Exception as exc:
                 logger.warning("[感知中枢:贴表情] 后台贴表情异常: %s", exc)
 

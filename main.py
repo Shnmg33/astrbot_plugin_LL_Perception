@@ -282,7 +282,7 @@ from .utils.content_filter import ContentFilterManager  # 🆕 v1.2.0: AI回复�
     "astrbot_plugin_LL_Perception",
     "Shnmg33",
     "感知中枢：群聊读空气、唤醒词、群冷场主动找话题、戳一戳与智能贴表情、多机器人对话协调与会话闭嘴休眠控制",
-    "v1.0.0",
+    "v1.0.1",
     "https://github.com/Shnmg33/astrbot_plugin_LL_Perception",
 )
 class ChatPlus(Star):
@@ -14098,7 +14098,7 @@ class ChatPlus(Star):
         bd = getattr(self, "_bot_dialogue_settings", None)
         if bd is not None:
             logger.info(
-                "[感知中枢] v1.0.0 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
+                "[感知中枢] v1.0.1 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
                 bd.enabled,
                 len(bd.peer_bot_ids),
                 bd.enable_private,
@@ -14108,7 +14108,7 @@ class ChatPlus(Star):
             )
         if shutup_ctrl is not None:
             logger.info(
-                "[感知中枢] v1.0.0 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
+                "[感知中枢] v1.0.1 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
                 shutup_ctrl.settings.require_admin,
                 shutup_ctrl.settings.group_card_enabled,
                 shutup_ctrl.settings.priority,
@@ -14116,7 +14116,7 @@ class ChatPlus(Star):
         el = getattr(self, "_emoji_like_engine", None)
         if el is not None:
             logger.info(
-                "[感知中枢] v1.0.0 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
+                "[感知中枢] v1.0.1 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
                 el.settings.enabled,
                 el.settings.emoji_follow_prob,
                 el.settings.emoji_like_prob,
@@ -14244,6 +14244,9 @@ class ChatPlus(Star):
             from astrbot.api.message_components import Face as _FaceComp
         except Exception:
             _FaceComp = None
+        shutup_ctrl = getattr(self, "_shutup_controller", None)
+        umo = str(event.unified_msg_origin)
+        can_send = lambda: not (shutup_ctrl is not None and shutup_ctrl.is_sleeping(umo))
         if _FaceComp is not None:
             face_ids = [
                 int(seg.id)
@@ -14251,10 +14254,15 @@ class ChatPlus(Star):
                 if isinstance(seg, _FaceComp) and str(getattr(seg, "id", "")).isdigit()
             ]
             if face_ids and random.random() < engine.settings.emoji_follow_prob:
-                await engine.apply_emoji_like(event, face_ids)
+                await engine.apply_emoji_like(
+                    event,
+                    face_ids,
+                    respect_excluded=True,
+                    should_continue=can_send,
+                )
         text = str(event.get_message_str() or "").strip()
         if text and random.random() < engine.settings.emoji_like_prob:
-            engine.spawn_active_like(event, text)
+            engine.spawn_active_like(event, text, should_continue=can_send)
 
     async def _handle_emoji_like_command(self, event: AstrMessageEvent, arg: str) -> str | None:
         engine = getattr(self, "_emoji_like_engine", None)
@@ -14297,8 +14305,12 @@ class ChatPlus(Star):
             return "被引用的消息没有可识别的文字或图片内容。"
 
         emotion = await engine.judge_emotion(event, text=reply_text, image_urls=images or None)
+        if not engine.settings.enabled:
+            return None
         ids = engine.pick_emoji_ids(emotion, need_count=count)
         ok = await engine.apply_emoji_like(event, ids, message_id=reply.id)
+        if not engine.settings.enabled:
+            return None
         if ok <= 0:
             return "贴表情发送失败，请稍后再试。"
         return None
@@ -14320,7 +14332,7 @@ class ChatPlus(Star):
 
         if act in ('帮助', 'help'):
             yield event.plain_result(
-                '【感知中枢 v1.0.0 指令一览】\n'
+                '【感知中枢 v1.0.1 指令一览】\n'
                 '1. 感知中枢与维护（带 /）：\n'
                 '  · /感知（或 /感知中枢）：查看状态总览、频度档位与 LL 联动状态\n'
                 '  · /感知 频度 [潜水|安静|活跃|话痨]：查看或切换互动频度（切换仅管理员）\n'
@@ -14439,7 +14451,7 @@ class ChatPlus(Star):
                 bd_detail = '｜本会话活跃 ' + str(len(rows)) + ' 路'
         eco_line = format_ecosystem_line(self.context, 'astrbot_plugin_LL_Perception')
         yield event.plain_result(
-            '感知中枢（v1.0.0）\n'
+            '感知中枢（v1.0.1）\n'
             + '互动频度档位：' + format_frequency_summary(self.config) + '\n'
             + '当前会话闭嘴/休眠：' + shutup_state + '\n'
             + '群聊读空气：' + ('开启' if self.enable_group_chat else '关闭')

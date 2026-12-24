@@ -5449,6 +5449,7 @@ class ProactiveChatManager:
                     )
 
             # 先添加转正的缓存消息（按时间顺序，在主动对话提示词之前）
+            base_history = list(history_list)
             if cached_messages_to_convert:
                 history_list.extend(cached_messages_to_convert)
                 logger.info(
@@ -5457,18 +5458,25 @@ class ProactiveChatManager:
 
             # 再添加主动对话的系统提示词和AI回复
             # 🔧 系统提示词始终保存，AI回复只在非重复时保存
-            history_list.append({"role": "user", "content": user_message})
+            proactive_turn_entries = [{"role": "user", "content": user_message}]
             if not is_duplicate_blocked:
-                history_list.append({"role": "assistant", "content": bot_message})
+                proactive_turn_entries.append({"role": "assistant", "content": bot_message})
+            history_list.extend(proactive_turn_entries)
 
             if debug_mode:
                 logger.info(
                     f"[主动对话保存] 准备保存，缓存转正{len(cached_messages_to_convert)}条 + 主动对话2条，总计 {len(history_list)} 条"
                 )
 
-            # 使用官方API保存（与主动回复逻辑一致）
+            # 使用官方API保存（显式传 base_history / cached_entries / new_entries，安全处理并发冲突）
             success = await ContextManager._try_official_save(
-                cm, unified_msg_origin, curr_cid, history_list
+                cm,
+                unified_msg_origin,
+                curr_cid,
+                history_list,
+                base_history=base_history,
+                cached_entries=list(cached_messages_to_convert),
+                new_entries=proactive_turn_entries,
             )
 
             if success:
