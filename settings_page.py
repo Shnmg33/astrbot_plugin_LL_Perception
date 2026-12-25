@@ -453,6 +453,15 @@ class SettingsPage:
                         set_path(candidate, path, cleaned)
                         if path == "wake_words":
                             candidate["trigger_keywords"] = extract_plain_keywords(candidate)
+                # 若用户在基础设置中手动把「启用戳一戳互动玩法」从关切回开、但未显式修改 poke_message_mode，
+                # 且 poke_message_mode 仍停留在 ignore（例如之前选过潜水静默预设），自动恢复为 bot_only。
+                if (
+                    patch.get("poke_gameplay_enabled") is True
+                    and not get_path(current, "poke_gameplay_enabled", True)
+                    and "poke_message_mode" not in patch
+                    and get_path(candidate, "poke_message_mode", "bot_only") == "ignore"
+                ):
+                    set_path(candidate, "poke_message_mode", "bot_only")
                 changed = {path for path in patch if get_path(current, path) != get_path(candidate, path)}
                 conflicts(lambda p: get_path(candidate, p), changed)
                 sync_groups(candidate)

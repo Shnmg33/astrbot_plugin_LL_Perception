@@ -1,7 +1,7 @@
 <div align="center">
   <h1>感知中枢（astrbot_plugin_LL_Perception）</h1>
   <p>面向 AstrBot（v4.29+ / aiocqhttp）的一体化入站感知、轻互动与多机器人协同中枢</p>
-  <p><b>v1.0.3 正式版</b></p>
+  <p><b>v1.0.4 正式版</b></p>
 </div>
 
 ---
