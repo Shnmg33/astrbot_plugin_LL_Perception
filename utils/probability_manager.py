@@ -444,7 +444,8 @@ class ProbabilityManager:
             logger.error(f"[临时概率提升] 检查临时提升时发生错误: {e}", exc_info=True)
 
         # ========== 第四步：应用概率硬性限制（一键简化功能） ==========
-        if ProbabilityManager._enable_probability_hard_limit:
+        # 当基础概率本身为 0.0（纯潜水静默）时，绝不被最低下限强制抬高成正概率
+        if ProbabilityManager._enable_probability_hard_limit and base_probability > 0.0:
             min_limit = ProbabilityManager._probability_min_limit
             max_limit = ProbabilityManager._probability_max_limit
 

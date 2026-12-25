@@ -7,6 +7,7 @@
 """
 
 from astrbot.api.all import *
+from astrbot.api.message_components import Plain
 
 # 详细日志开关（与 main.py 同款方式：单独用 if 控制）
 DEBUG_MODE: bool = False
@@ -14,6 +15,27 @@ DEBUG_MODE: bool = False
 
 class KeywordChecker:
     """关键词检查工具类"""
+
+    @staticmethod
+    def _extract_plain_text(event: AstrMessageEvent) -> str:
+        """优先仅提取 Plain 文本段，避免 @他人 昵称或非文本占位符误触发关键词。"""
+        try:
+            messages = None
+            if hasattr(event, "get_messages"):
+                messages = event.get_messages()
+            if not messages and hasattr(event, "message_obj") and hasattr(event.message_obj, "message"):
+                messages = event.message_obj.message
+            if messages:
+                plain_parts = []
+                for seg in messages:
+                    if isinstance(seg, Plain) or type(seg).__name__ == "Plain":
+                        txt = getattr(seg, "text", None)
+                        if txt:
+                            plain_parts.append(str(txt))
+                return "".join(plain_parts)
+        except Exception:
+            pass
+        return str(event.get_message_outline() or "")
 
     @staticmethod
     def _check_keywords(
@@ -34,8 +56,10 @@ class KeywordChecker:
             return False
 
         try:
-            # 获取消息文本
-            message_text = event.get_message_outline()
+            # 仅检查纯文本内容，避免 @他人 展示名误触发
+            message_text = KeywordChecker._extract_plain_text(event)
+            if not message_text:
+                return False
 
             # 检查是否包含关键词
             for keyword in keywords:
@@ -84,8 +108,10 @@ class KeywordChecker:
             return False, ""
 
         try:
-            # 获取消息文本
-            message_text = event.get_message_outline()
+            # 仅检查纯文本内容，避免 @他人 展示名误触发
+            message_text = KeywordChecker._extract_plain_text(event)
+            if not message_text:
+                return False, ""
 
             # 检查是否包含关键词
             for keyword in keywords:
