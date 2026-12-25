@@ -462,6 +462,24 @@ class SettingsPage:
                     and get_path(candidate, "poke_message_mode", "bot_only") == "ignore"
                 ):
                     set_path(candidate, "poke_message_mode", "bot_only")
+                # 同理：手动把「回复后顺手戳」或「智能贴表情」从关切回开时，若对应概率被潜水档置为 0，恢复温和默认值。
+                if (
+                    patch.get("enable_poke_after_reply") is True
+                    and not get_path(current, "enable_poke_after_reply", False)
+                    and "poke_after_reply_probability" not in patch
+                    and float(get_path(candidate, "poke_after_reply_probability", 0.0) or 0.0) <= 0.0
+                ):
+                    set_path(candidate, "poke_after_reply_probability", 0.15)
+                if (
+                    patch.get("emoji_like_enabled") is True
+                    and not get_path(current, "emoji_like_enabled", False)
+                    and "emoji_like_follow_prob" not in patch
+                    and "emoji_like_like_prob" not in patch
+                    and float(get_path(candidate, "emoji_like_follow_prob", 0.0) or 0.0) <= 0.0
+                    and float(get_path(candidate, "emoji_like_like_prob", 0.0) or 0.0) <= 0.0
+                ):
+                    set_path(candidate, "emoji_like_follow_prob", 0.10)
+                    set_path(candidate, "emoji_like_like_prob", 0.03)
                 changed = {path for path in patch if get_path(current, path) != get_path(candidate, path)}
                 conflicts(lambda p: get_path(candidate, p), changed)
                 sync_groups(candidate)

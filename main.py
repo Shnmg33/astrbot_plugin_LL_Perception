@@ -282,7 +282,7 @@ from .utils.content_filter import ContentFilterManager  # 🆕 v1.2.0: AI回复�
     "astrbot_plugin_LL_Perception",
     "Shnmg33",
     "感知中枢：群聊读空气、唤醒词、群冷场主动找话题、戳一戳与智能贴表情、多机器人对话协调与会话闭嘴休眠控制",
-    "v1.0.4",
+    "v1.0.5",
     "https://github.com/Shnmg33/astrbot_plugin_LL_Perception",
 )
 class ChatPlus(Star):
@@ -5046,18 +5046,7 @@ class ChatPlus(Star):
             except Exception:
                 at_all_mode = "skip_probability"
 
-            if at_all_mode == "skip_all":
-                skip_probability_for_at_all = True
-                if self.debug_mode:
-                    logger.info(
-                        f"【步骤5】@全体成员消息，模式={at_all_mode}，跳过概率筛选"
-                    )
-            elif self._is_zero_silent_probability_mode():
-                if self.debug_mode:
-                    logger.info(
-                        "【步骤5】当前为纯潜水静默（0% 概率模式），@全体成员不跳过概率筛选"
-                    )
-            elif at_all_mode == "skip_probability":
+            if at_all_mode in ("skip_probability", "skip_all"):
                 skip_probability_for_at_all = True
                 if self.debug_mode:
                     logger.info(
@@ -13865,14 +13854,6 @@ class ChatPlus(Star):
             logger.warning(f"[省钱回退] 查询图片缓存时发生错误: {e}")
             return None
 
-    def _is_zero_silent_probability_mode(self) -> bool:
-        """判断是否处于纯潜水静默（平时插话、回复后追聊、注意力抬升均为 0）。"""
-        return (
-            self.initial_probability <= 0.0
-            and self.after_reply_probability <= 0.0
-            and self.attention_increased_probability <= 0.0
-        )
-
     def _light_interaction_allowed_sync(self, event: AstrMessageEvent, kind: str) -> bool:
         """同步检查戳一戳 / 贴表情等轻互动是否允许执行（本地休眠 + Life Mesh 作息睡眠/免打扰）。"""
         try:
@@ -13951,17 +13932,6 @@ class ChatPlus(Star):
             logger.info(f"  当前概率: {current_probability:.2f}")
             logger.info(f"  初始概率: {self.initial_probability:.2f}")
             logger.info(f"  会话ID: {chat_id}")
-
-        # 纯潜水静默（0% 概率硬锁）：当基础/回复后/注意力概率均为 0 且无主动临时提升与 @全体 加成时，
-        # 直接返回 False，防止注意力溢出、同用户保护、拟人兴趣、疑问句 +0.15 或最低下限把 0% 抬回正概率。
-        if (
-            current_probability <= 0.0
-            and self._is_zero_silent_probability_mode()
-            and transient_probability_boost <= 0.0
-        ):
-            if self.debug_mode:
-                logger.info("  【纯潜水静默】基础/接话/注意力概率均为 0，跳过随机插话")
-            return False
 
         # 应用注意力机制调整概率
         attention_enabled = self.enable_attention_mechanism
@@ -14191,7 +14161,7 @@ class ChatPlus(Star):
         bd = getattr(self, "_bot_dialogue_settings", None)
         if bd is not None:
             logger.info(
-                "[感知中枢] v1.0.4 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
+                "[感知中枢] v1.0.5 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
                 bd.enabled,
                 len(bd.peer_bot_ids),
                 bd.enable_private,
@@ -14201,7 +14171,7 @@ class ChatPlus(Star):
             )
         if shutup_ctrl is not None:
             logger.info(
-                "[感知中枢] v1.0.4 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
+                "[感知中枢] v1.0.5 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
                 shutup_ctrl.settings.require_admin,
                 shutup_ctrl.settings.group_card_enabled,
                 shutup_ctrl.settings.priority,
@@ -14209,7 +14179,7 @@ class ChatPlus(Star):
         el = getattr(self, "_emoji_like_engine", None)
         if el is not None:
             logger.info(
-                "[感知中枢] v1.0.4 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
+                "[感知中枢] v1.0.5 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
                 el.settings.enabled,
                 el.settings.emoji_follow_prob,
                 el.settings.emoji_like_prob,
@@ -14428,7 +14398,7 @@ class ChatPlus(Star):
 
         if act in ('帮助', 'help'):
             yield event.plain_result(
-                '【感知中枢 v1.0.4 指令一览】\n'
+                '【感知中枢 v1.0.5 指令一览】\n'
                 '1. 感知中枢与维护（带 /）：\n'
                 '  · /感知（或 /感知中枢）：查看状态总览、频度档位与 LL 联动状态\n'
                 '  · /感知 频度 [潜水|安静|活跃|话痨]：查看或切换互动频度（切换仅管理员）\n'
@@ -14547,7 +14517,7 @@ class ChatPlus(Star):
                 bd_detail = '｜本会话活跃 ' + str(len(rows)) + ' 路'
         eco_line = format_ecosystem_line(self.context, 'astrbot_plugin_LL_Perception')
         yield event.plain_result(
-            '感知中枢（v1.0.4）\n'
+            '感知中枢（v1.0.5）\n'
             + '互动频度档位：' + format_frequency_summary(self.config) + '\n'
             + '当前会话闭嘴/休眠：' + shutup_state + '\n'
             + '群聊读空气：' + ('开启' if self.enable_group_chat else '关闭')
