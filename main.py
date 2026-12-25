@@ -282,7 +282,7 @@ from .utils.content_filter import ContentFilterManager  # 🆕 v1.2.0: AI回复�
     "astrbot_plugin_LL_Perception",
     "Shnmg33",
     "感知中枢：群聊读空气、唤醒词、群冷场主动找话题、戳一戳与智能贴表情、多机器人对话协调与会话闭嘴休眠控制",
-    "v1.0.2",
+    "v1.0.3",
     "https://github.com/Shnmg33/astrbot_plugin_LL_Perception",
 )
 class ChatPlus(Star):
@@ -4125,6 +4125,12 @@ class ChatPlus(Star):
             # 【v1.0.9新增】检测是否为戳一戳消息
             poke_result = await self._check_poke_message(event)
             if poke_result.get("is_poke"):
+                # 潜水静默档：群聊内禁止触发任何被动戳一戳反应（不反戳、不发表情、不跟戳、不借戳唤醒）
+                if self._is_zero_silent_probability_mode():
+                    if self.debug_mode:
+                        logger.info("[戳一戳] 当前处于潜水静默档，已忽略本次群聊戳一戳")
+                    event.stop_event()
+                    return
                 # 遵守 Life Mesh 睡眠/免打扰与本地休眠：睡觉时不反戳、不跟戳、不借戳唤醒
                 if not await self._light_interaction_allowed(event, "poke"):
                     logger.info("[戳一戳] 当前处于睡眠/免打扰时段，已忽略本次群聊戳一戳")
@@ -5004,9 +5010,13 @@ class ChatPlus(Star):
                     f"【步骤5】🎭 拟人增强: 动态阈值检查失败，继续正常处理: {e}"
                 )
 
-        # 检查是否应该跳过概率判断（戳机器人的特殊处理）
+        # 检查是否应该跳过概率判断（戳机器人的特殊处理；潜水静默档群聊不借戳跳过概率）
         skip_probability_for_poke = False
-        if poke_info and self.poke_bot_skip_probability:
+        if (
+            poke_info
+            and self.poke_bot_skip_probability
+            and not (not is_private and self._is_zero_silent_probability_mode())
+        ):
             # 如果是戳机器人，且开关打开
             # poke_info现在是完整的poke_result结构，需要从内嵌的poke_info中获取is_poke_bot
             inner_poke_info = poke_info.get("poke_info", {})
@@ -8210,6 +8220,11 @@ class ChatPlus(Star):
         成功消费时返回 True，否则返回 False 继续正常 AI 流程。
         """
         try:
+            if not is_private and self._is_zero_silent_probability_mode():
+                if self.debug_mode:
+                    logger.info("【反戳】当前处于潜水静默档，忽略本次群聊戳一戳")
+                event.stop_event()
+                return True
             if not await self._light_interaction_allowed(event, "poke"):
                 if self.debug_mode:
                     logger.info("【反戳】当前处于睡眠/免打扰时段，忽略本次戳一戳")
@@ -14191,7 +14206,7 @@ class ChatPlus(Star):
         bd = getattr(self, "_bot_dialogue_settings", None)
         if bd is not None:
             logger.info(
-                "[感知中枢] v1.0.2 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
+                "[感知中枢] v1.0.3 多机器人协调已就绪 | enabled=%s | peer_bots=%d | private=%s | group=%s | debounce=%.1fs | priority=%d",
                 bd.enabled,
                 len(bd.peer_bot_ids),
                 bd.enable_private,
@@ -14201,7 +14216,7 @@ class ChatPlus(Star):
             )
         if shutup_ctrl is not None:
             logger.info(
-                "[感知中枢] v1.0.2 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
+                "[感知中枢] v1.0.3 会话闭嘴/休眠控制已就绪 | require_admin=%s | group_card=%s | priority=%d",
                 shutup_ctrl.settings.require_admin,
                 shutup_ctrl.settings.group_card_enabled,
                 shutup_ctrl.settings.priority,
@@ -14209,7 +14224,7 @@ class ChatPlus(Star):
         el = getattr(self, "_emoji_like_engine", None)
         if el is not None:
             logger.info(
-                "[感知中枢] v1.0.2 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
+                "[感知中枢] v1.0.3 智能贴表情已就绪 | enabled=%s | follow=%.2f | active=%.2f | labels=%d",
                 el.settings.enabled,
                 el.settings.emoji_follow_prob,
                 el.settings.emoji_like_prob,
@@ -14428,7 +14443,7 @@ class ChatPlus(Star):
 
         if act in ('帮助', 'help'):
             yield event.plain_result(
-                '【感知中枢 v1.0.2 指令一览】\n'
+                '【感知中枢 v1.0.3 指令一览】\n'
                 '1. 感知中枢与维护（带 /）：\n'
                 '  · /感知（或 /感知中枢）：查看状态总览、频度档位与 LL 联动状态\n'
                 '  · /感知 频度 [潜水|安静|活跃|话痨]：查看或切换互动频度（切换仅管理员）\n'
@@ -14547,7 +14562,7 @@ class ChatPlus(Star):
                 bd_detail = '｜本会话活跃 ' + str(len(rows)) + ' 路'
         eco_line = format_ecosystem_line(self.context, 'astrbot_plugin_LL_Perception')
         yield event.plain_result(
-            '感知中枢（v1.0.2）\n'
+            '感知中枢（v1.0.3）\n'
             + '互动频度档位：' + format_frequency_summary(self.config) + '\n'
             + '当前会话闭嘴/休眠：' + shutup_state + '\n'
             + '群聊读空气：' + ('开启' if self.enable_group_chat else '关闭')
@@ -14599,8 +14614,10 @@ class ChatPlus(Star):
             logger.warning(f"[戳一戳玩法] 保存用户戳一戳历史失败: {user_save_err}")
 
     async def _maybe_follow_poke(self, event: AstrMessageEvent) -> bool:
-        """群聊中别人互相戳时，按 poke_follow_probability 随机跟戳被戳者 1 次（遵守作息睡眠）。"""
+        """群聊中别人互相戳时，按 poke_follow_probability 随机跟戳被戳者 1 次（遵守潜水静默与作息睡眠）。"""
         try:
+            if self._is_zero_silent_probability_mode():
+                return False
             gp = getattr(self, "poke_gameplay_settings", None)
             if gp is None or not gp.enabled or gp.follow_probability <= 0:
                 return False
@@ -14642,7 +14659,10 @@ class ChatPlus(Star):
         is_private: bool,
         chat_id: str,
     ) -> bool:
-        """群聊被戳时的整合玩法：冷却 + 反戳 / QQ 表情 / 正常 AI 回复加权随机（遵守作息睡眠）。"""
+        """群聊被戳时的整合玩法：冷却 + 反戳 / QQ 表情 / 正常 AI 回复加权随机（遵守潜水静默与作息睡眠）。"""
+        if not is_private and self._is_zero_silent_probability_mode():
+            event.stop_event()
+            return True
         if not await self._light_interaction_allowed(event, "poke"):
             event.stop_event()
             return True

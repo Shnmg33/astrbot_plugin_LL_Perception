@@ -10,8 +10,8 @@ FREQUENCY_PRESETS: tuple[dict[str, Any], ...] = (
         "label": "潜水静默",
         "short": "潜水",
         "aliases": ("潜水", "潜水静默", "静默", "低", "1", "silent"),
-        "summary": "彻底关闭平时插话、回复后追聊与群冷场主动发言，只在被明确 @、叫到唤醒词或直接戳我时回应，极省额度。",
-        "stats": "插话 0% · 接话 0% · 关冷场主动",
+        "summary": "彻底关闭平时插话、回复后追聊、群冷场主动发言与群内被戳反应，只在被明确 @ 或叫到唤醒词时回应，极省额度。",
+        "stats": "插话 0% · 接话 0% · 关主动与群被戳",
         "values": {
             "enable_proactive_chat": False,
             "initial_probability": 0.0,
